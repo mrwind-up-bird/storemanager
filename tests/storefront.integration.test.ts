@@ -9,6 +9,7 @@ let purchases: (typeof import('@/db/schema'))['purchases'];
 let permalinks: (typeof import('@/db/schema'))['permalinks'];
 let resolvePermalink: (typeof import('@/lib/storefront'))['resolvePermalink'];
 let listStorefront: (typeof import('@/lib/storefront'))['listStorefront'];
+let isExpired: (typeof import('@/lib/storefront'))['isExpired'];
 let parsePermalinkFilter: (typeof import('@/lib/storefront'))['parsePermalinkFilter'];
 
 let teardown: (() => Promise<void>) | undefined;
@@ -71,7 +72,7 @@ beforeAll(async () => {
   vi.resetModules();
   ({ withOwner } = await import('@/db/tenant'));
   ({ records, purchases, permalinks } = await import('@/db/schema'));
-  ({ resolvePermalink, listStorefront, parsePermalinkFilter } = await import('@/lib/storefront'));
+  ({ resolvePermalink, listStorefront, isExpired, parsePermalinkFilter } = await import('@/lib/storefront'));
 
   tenantA = (await seedTenant({ slug: 'demo', name: 'Demo Store', primaryColor: '#E8552E' })).tenantId;
   tenantB = (await seedTenant({ slug: 'other', name: 'Other Store' })).tenantId;
@@ -125,44 +126,44 @@ afterAll(async () => {
 
 describe('listStorefront — public, tenant-scoped, in-stock only', () => {
   it('returns only records with >=1 verfuegbar copy matching the filter', async () => {
-    const rows = await listStorefront({ tenantId: tenantA }, { genre: ['Jazz'] });
+    const { records: rows } = await listStorefront({ tenantId: tenantA }, { genre: ['Jazz'] });
     const ids_ = rows.map((r) => r.recordId).sort((a, b) => a - b);
     expect(ids_).toEqual([ids.jazzIn, ids.jazzLow].sort((a, b) => a - b));
   });
 
   it('computes availability: >=2 → in, exactly 1 → low', async () => {
-    const rows = await listStorefront({ tenantId: tenantA }, { genre: ['Jazz'] });
+    const { records: rows } = await listStorefront({ tenantId: tenantA }, { genre: ['Jazz'] });
     const byId = new Map(rows.map((r) => [r.recordId, r]));
     expect(byId.get(ids.jazzIn)?.availability).toBe('in');
     expect(byId.get(ids.jazzLow)?.availability).toBe('low');
   });
 
   it('excludes a record whose copies are all sold', async () => {
-    const rows = await listStorefront({ tenantId: tenantA }, { genre: ['Jazz'] });
+    const { records: rows } = await listStorefront({ tenantId: tenantA }, { genre: ['Jazz'] });
     expect(rows.some((r) => r.recordId === ids.jazzSold)).toBe(false);
   });
 
   it('respects the genre filter (rock record excluded from a Jazz permalink)', async () => {
-    const rows = await listStorefront({ tenantId: tenantA }, { genre: ['Jazz'] });
+    const { records: rows } = await listStorefront({ tenantId: tenantA }, { genre: ['Jazz'] });
     expect(rows.some((r) => r.recordId === ids.rock)).toBe(false);
   });
 
   it('never returns another tenant’s records for tenant A', async () => {
-    const rows = await listStorefront({ tenantId: tenantA }, { genre: ['Jazz'] });
+    const { records: rows } = await listStorefront({ tenantId: tenantA }, { genre: ['Jazz'] });
     expect(rows.some((r) => r.recordId === ids.bJazz)).toBe(false);
     expect(rows.some((r) => r.title === 'Blue Train')).toBe(false);
   });
 
   it('narrows by in-results query (q) over title/artist, case-insensitive', async () => {
-    const rows = await listStorefront({ tenantId: tenantA }, { genre: ['Jazz'] }, 'COLTRANE');
+    const { records: rows } = await listStorefront({ tenantId: tenantA }, { genre: ['Jazz'] }, { q: 'COLTRANE' });
     expect(rows.map((r) => r.recordId)).toEqual([ids.jazzLow]);
   });
 
   it('leaks NO private field — result objects expose exactly the public shape', async () => {
-    const rows = await listStorefront({ tenantId: tenantA }, { genre: ['Jazz'] });
+    const { records: rows } = await listStorefront({ tenantId: tenantA }, { genre: ['Jazz'] });
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {
-      expect(Object.keys(row).sort()).toEqual(['artist', 'availability', 'format', 'meta', 'recordId', 'title']);
+      expect(Object.keys(row).sort()).toEqual(['artist', 'availability', 'coverImage', 'format', 'meta', 'recordId', 'title']);
       const blob = JSON.stringify(row).toLowerCase();
       expect(blob).not.toContain('24.90'); // VK
       expect(blob).not.toContain('12.00'); // EK
@@ -172,6 +173,58 @@ describe('listStorefront — public, tenant-scoped, in-stock only', () => {
     }
     const inStock = rows.find((r) => r.recordId === ids.jazzIn);
     expect(inStock?.meta).toBe('1959 · Columbia · US · Vinyl');
+  });
+});
+
+describe('listStorefront — opt-in prices, formats and pages', () => {
+  it('publishes selling price and condition of available copies only, never the purchase price', async () => {
+    const { records: rows } = await listStorefront(
+      { tenantId: tenantA },
+      { genre: ['Jazz'], showPrices: true },
+    );
+    // jazzLow also has a sold copy, which must not show up.
+    expect(rows.find((r) => r.recordId === ids.jazzLow)?.copies).toEqual([
+      { price: '24.90', media: 6, sleeve: 5 },
+    ]);
+    expect(rows.find((r) => r.recordId === ids.jazzIn)?.copies).toHaveLength(2);
+    expect(JSON.stringify(rows)).not.toContain('12.00');
+  });
+
+  it('narrows to the visitor’s format but keeps offering every format in stock', async () => {
+    const list = await listStorefront({ tenantId: tenantA }, {}, { format: 'CD' });
+    expect(list.records.map((r) => r.recordId)).toEqual([ids.rock]);
+    expect(list.total).toBe(1);
+    expect(list.formats).toEqual(['Vinyl', 'CD']);
+  });
+
+  it('cannot leave the link’s own format via the visitor’s format', async () => {
+    const list = await listStorefront({ tenantId: tenantA }, { format: ['Vinyl'] }, { format: 'CD' });
+    expect(list.records).toEqual([]);
+  });
+
+  it('pages through every record exactly once and clamps a page beyond the end', async () => {
+    const seen: number[] = [];
+    for (const page of [1, 2, 3]) {
+      const list = await listStorefront({ tenantId: tenantA }, {}, { page, pageSize: 1 });
+      expect(list).toMatchObject({ total: 3, pageCount: 3, page });
+      seen.push(...list.records.map((r) => r.recordId));
+    }
+    expect(new Set(seen)).toEqual(new Set([ids.jazzIn, ids.jazzLow, ids.rock]));
+    expect((await listStorefront({ tenantId: tenantA }, {}, { page: 99, pageSize: 1 })).page).toBe(3);
+  });
+
+  it('matches the link’s search term against the label too', async () => {
+    const { records: rows } = await listStorefront({ tenantId: tenantA }, { term: 'parlophone' });
+    expect(rows.map((r) => r.recordId)).toEqual([ids.rock]);
+  });
+});
+
+describe('isExpired — last valid day counts in German time', () => {
+  it('stays valid until midnight in Berlin, not UTC', () => {
+    const filter = { expiresOn: '2026-12-31' };
+    expect(isExpired(filter, new Date('2026-12-31T22:59:00Z'))).toBe(false);
+    expect(isExpired(filter, new Date('2026-12-31T23:01:00Z'))).toBe(true);
+    expect(isExpired({}, new Date('2026-12-31T23:01:00Z'))).toBe(false);
   });
 });
 
@@ -190,7 +243,7 @@ describe('resolvePermalink — fail-closed, tenant-scoped', () => {
 
   it('does not resolve a slug belonging to another tenant’s data into A’s records', async () => {
     const resolved = await resolvePermalink({ tenantId: tenantA }, 'jazz');
-    const rows = await listStorefront({ tenantId: tenantA }, resolved!.filter);
+    const { records: rows } = await listStorefront({ tenantId: tenantA }, resolved!.filter);
     expect(rows.some((r) => r.recordId === ids.bJazz)).toBe(false);
   });
 });
@@ -205,6 +258,12 @@ describe('parsePermalinkFilter — validate/sanitise jsonb', () => {
         evil: 'DROP TABLE',
       }),
     ).toEqual({ title: 'New Arrivals', genre: ['Jazz', 'Soul'], format: ['Vinyl'] });
+  });
+
+  it('publishes prices only for a literal true', () => {
+    expect(parsePermalinkFilter({ showPrices: 'true' })).toEqual({});
+    expect(parsePermalinkFilter({ showPrices: 1 })).toEqual({});
+    expect(parsePermalinkFilter({ showPrices: true })).toEqual({ showPrices: true });
   });
 
   it('returns {} for non-object / empty / array input', () => {

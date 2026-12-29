@@ -14,6 +14,7 @@ export function StorefrontSearch({ initialQ }: { initialQ: string }) {
     const trimmed = next.trim().slice(0, 80);
     if (trimmed) params.set('q', trimmed);
     else params.delete('q');
+    params.delete('seite');
     const query = params.toString();
     router.push(query ? `${pathname}?${query}` : pathname);
   }

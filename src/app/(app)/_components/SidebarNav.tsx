@@ -33,7 +33,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/kasse',        label: 'Kasse',        Icon: ShoppingCart, staffOnly: true      },
   { href: '/wunschlisten', label: 'Wunschlisten', Icon: Heart,        staffOnly: true      },
   { href: '/ankauf/sammlungen', label: 'Sammlungen', Icon: Library,   staffOnly: true      },
-  { href: '/schaufenster', label: 'Schaufenster', Icon: Store                              },
+  { href: '/schaufenster', label: 'Schaufenster', Icon: Store,        staffOnly: true      },
   { href: '/analytik',     label: 'Analytik',     Icon: BarChart3                          },
   { href: '/einstellungen', label: 'Einstellungen', Icon: Settings, adminOnly: true },
 ];
