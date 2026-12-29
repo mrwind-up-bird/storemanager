@@ -50,3 +50,10 @@ test-results/
 
 # Subagent-driven execution scratch (ledger, briefs, reports)
 .superpowers/
+
+# Design-System-Sync (claude.ai): generated output and machine state
+.ds-sync/
+ds-bundle/
+.design-sync/.cache/
+.design-sync/learnings/
+.design-sync/node_modules
