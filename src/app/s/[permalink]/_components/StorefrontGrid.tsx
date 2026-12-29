@@ -1,5 +1,42 @@
-import { CoverPlaceholder, Button } from '@/components/ui';
-import type { StorefrontRecord } from '@/lib/storefront';
+import { Button, ConditionPill } from '@/components/ui';
+import { formatEuroCents } from '@/lib/format';
+import { toCents } from '@/lib/money';
+import type { StorefrontCopy, StorefrontRecord } from '@/lib/storefront';
+import { StorefrontCover } from './StorefrontCover';
+
+const MAX_COPIES = 3;
+
+function Copies({ copies }: { copies: StorefrontCopy[] }) {
+  const hidden = copies.length - MAX_COPIES;
+  return (
+    <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {copies.slice(0, MAX_COPIES).map((copy, i) => (
+        <li key={i} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 500, fontSize: '15px' }}>
+            {copy.price === null ? 'Preis auf Anfrage' : formatEuroCents(toCents(copy.price))}
+          </span>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '12px', color: 'var(--text-2)' }}>
+            {copy.media !== null && (
+              <>
+                Medium <ConditionPill condition={copy.media} />
+              </>
+            )}
+            {copy.sleeve !== null && (
+              <>
+                Cover <ConditionPill condition={copy.sleeve} />
+              </>
+            )}
+          </span>
+        </li>
+      ))}
+      {hidden > 0 && (
+        <li style={{ fontSize: '13px', color: 'var(--text-2)' }}>
+          + {hidden} {hidden === 1 ? 'weiteres Exemplar' : 'weitere Exemplare'}
+        </li>
+      )}
+    </ul>
+  );
+}
 
 /** CD → --info, everything else (Vinyl, Kassette, null) → --accent */
 const discColor = (format: string | null) =>
@@ -57,7 +94,7 @@ export function StorefrontGrid({ records }: { records: StorefrontRecord[] }) {
             }}
           >
             <div style={{ position: 'relative' }}>
-              <CoverPlaceholder aspectRatio={1} labelColor={discColor(r.format)} />
+              <StorefrontCover src={r.coverImage} alt={`${r.title} – Cover`} labelColor={discColor(r.format)} />
               <span
                 style={{
                   position: 'absolute',
@@ -99,6 +136,7 @@ export function StorefrontGrid({ records }: { records: StorefrontRecord[] }) {
               </p>
               <p style={{ fontSize: '14px', color: 'var(--text-2)' }}>{r.artist}</p>
               <p style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text-3)' }}>{r.meta}</p>
+              {r.copies && <Copies copies={r.copies} />}
               <div style={{ marginTop: 'auto', paddingTop: 10 }}>
                 <Button variant="secondary" size="sm36" disabled aria-label="Im Laden vormerken — folgt">
                   Im Laden vormerken

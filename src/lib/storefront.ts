@@ -1,8 +1,22 @@
 import 'server-only';
-import { sql } from 'drizzle-orm';
-import { withTenant } from '@/db/tenant';
+import { sql, type SQL } from 'drizzle-orm';
+import type { Condition } from '@/components/ui/ConditionPill';
+import { withTenant, type Tx } from '@/db/tenant';
 
-export type PermalinkFilter = { title?: string; genre?: string[]; format?: string[] };
+export type PermalinkFilter = {
+  /** Heading of the public page. */
+  name?: string;
+  /** Matches record titles only. Kept for links stored before `term` existed. */
+  title?: string;
+  /** Matches title, artist or label. */
+  term?: string;
+  genre?: string[];
+  format?: string[];
+  /** Opt-in: publish selling price and condition of the available copies. */
+  showPrices?: boolean;
+  /** Last valid day in German time, YYYY-MM-DD. */
+  expiresOn?: string;
+};
 export type Availability = 'in' | 'low';
 export type StorefrontRecord = {
   recordId: number;
@@ -11,7 +25,20 @@ export type StorefrontRecord = {
   format: string | null;
   meta: string;
   availability: Availability;
+  coverImage: string | null;
+  /** Only present when the link opts in via `showPrices`; cheapest first. */
+  copies?: StorefrontCopy[];
 };
+export type StorefrontCopy = { price: string | null; media: Condition | null; sleeve: Condition | null };
+export type StorefrontPage = {
+  records: StorefrontRecord[];
+  total: number;
+  page: number;
+  pageCount: number;
+  /** Formats in stock behind this link, regardless of the visitor's own format choice. */
+  formats: string[];
+};
+export const STOREFRONT_PAGE_SIZE = 48;
 export type ResolvedPermalink = { slug: string; title: string; filter: PermalinkFilter };
 
 /** Raw row shape from the grouped public query — internal only, never returned. */
@@ -23,7 +50,9 @@ type StorefrontQueryRow = {
   label: string[] | null;
   country: string | null;
   format: string | null;
+  cover_image: string | null;
   avail_count: string | number;
+  copies?: StorefrontCopy[];
 };
 
 function toStringArray(value: unknown): string[] {
@@ -33,17 +62,39 @@ function toStringArray(value: unknown): string[] {
     .map((x) => x.trim());
 }
 
-/** Validate/sanitise the jsonb permalink filter: title string, genre/format string[]; ignore unknown keys. */
+function toText(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+/** Validate/sanitise the jsonb permalink filter; ignore unknown keys and wrong types. */
 export function parsePermalinkFilter(raw: unknown): PermalinkFilter {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {};
   const obj = raw as Record<string, unknown>;
   const out: PermalinkFilter = {};
-  if (typeof obj.title === 'string' && obj.title.trim().length > 0) out.title = obj.title.trim();
+  const name = toText(obj.name);
+  if (name) out.name = name;
+  const title = toText(obj.title);
+  if (title) out.title = title;
+  const term = toText(obj.term);
+  if (term) out.term = term;
   const genre = toStringArray(obj.genre);
   if (genre.length > 0) out.genre = genre;
   const format = toStringArray(obj.format);
   if (format.length > 0) out.format = format;
+  if (obj.showPrices === true) out.showPrices = true;
+  const expiresOn = toText(obj.expiresOn);
+  if (expiresOn) out.expiresOn = expiresOn;
   return out;
+}
+
+const GERMAN_DAY = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' });
+
+export function isExpired(filter: PermalinkFilter, now: Date = new Date()): boolean {
+  return filter.expiresOn !== undefined && GERMAN_DAY.format(now) > filter.expiresOn;
+}
+
+export function permalinkHeading(slug: string, filter: PermalinkFilter): string {
+  return filter.name ?? filter.title ?? humaniseSlug(slug);
 }
 
 /** "new-arrivals" → "New Arrivals" (fallback H2 when the filter carries no explicit title). */
@@ -59,7 +110,7 @@ function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (c) => '\\' + c);
 }
 
-/** Resolve a public slug WITHIN the tenant. null → caller notFound(). Runs with userId:null (public). */
+/** Resolve a public slug WITHIN the tenant. Unknown or expired: null → caller notFound(). Runs with userId:null (public). */
 export async function resolvePermalink(
   ctx: { tenantId: number },
   slug: string,
@@ -75,24 +126,26 @@ export async function resolvePermalink(
   });
   if (!row) return null;
   const filter = parsePermalinkFilter(row.filter);
-  return { slug: row.slug, title: filter.title ?? humaniseSlug(row.slug), filter };
+  if (isExpired(filter)) return null;
+  return { slug: row.slug, title: permalinkHeading(row.slug, filter), filter };
 }
 
-/**
- * Public live-stock listing. Returns records that match the filter (+ optional q on title/artist)
- * and have >=1 'verfuegbar' copy, grouped per record. SELECTS ONLY public columns — never price,
- * condition, EK/VK or internal status reach StorefrontRecord. availability = availCount>=2 ? in : low.
- */
-export async function listStorefront(
-  ctx: { tenantId: number },
-  filter: PermalinkFilter,
-  q?: string,
-): Promise<StorefrontRecord[]> {
+/** Records behind a link with at least one available copy. */
+function stockPredicate(tenantId: number, filter: PermalinkFilter, q?: string): SQL {
   // Defence-in-depth: explicit tenant predicate on records AND purchases, alongside RLS.
-  const conds = [sql`r.tenant_id = ${ctx.tenantId}`];
-
+  const conds = [
+    sql`r.tenant_id = ${tenantId}`,
+    sql`p.tenant_id = ${tenantId}`,
+    sql`p.status = 'verfuegbar'`,
+  ];
   if (filter.title) {
     conds.push(sql`r.title ILIKE ${`%${escapeLike(filter.title)}%`} ESCAPE '\\'`);
+  }
+  if (filter.term) {
+    const like = `%${escapeLike(filter.term)}%`;
+    conds.push(
+      sql`(r.title ILIKE ${like} ESCAPE '\\' OR r.artist ILIKE ${like} ESCAPE '\\' OR array_to_string(r.label, ' ') ILIKE ${like} ESCAPE '\\')`,
+    );
   }
   if (filter.genre && filter.genre.length > 0) {
     // Build an explicit ARRAY[...] literal: drizzle flattens a raw JS array into
@@ -109,8 +162,62 @@ export async function listStorefront(
     const like = `%${escapeLike(trimmedQ)}%`;
     conds.push(sql`(r.title ILIKE ${like} ESCAPE '\\' OR r.artist ILIKE ${like} ESCAPE '\\')`);
   }
+  return sql.join(conds, sql` AND `);
+}
 
-  const rows = await withTenant({ tenantId: ctx.tenantId, userId: null }, async (tx) => {
+async function countByFormat(tx: Tx, where: SQL): Promise<{ format: string | null; n: number }[]> {
+  const result = await tx.execute(sql`
+    SELECT r.format AS format, COUNT(DISTINCT r.id)::int AS n
+    FROM records r
+    JOIN purchases p ON p.record_id = r.id
+    WHERE ${where}
+    GROUP BY r.format
+    ORDER BY n DESC, r.format
+  `);
+  return result.rows as { format: string | null; n: number }[];
+}
+
+/** How many records a link currently shows. */
+export async function countStorefront(
+  tx: Tx,
+  tenantId: number,
+  filter: PermalinkFilter,
+): Promise<number> {
+  const rows = await countByFormat(tx, stockPredicate(tenantId, filter));
+  return rows.reduce((sum, row) => sum + row.n, 0);
+}
+
+/**
+ * Public live-stock listing, one page at a time, grouped per record. Purchase price, internal
+ * status and notes are never selected; selling price and condition only with `filter.showPrices`.
+ */
+export async function listStorefront(
+  ctx: { tenantId: number },
+  filter: PermalinkFilter,
+  opts: { q?: string; format?: string; page?: number; pageSize?: number } = {},
+): Promise<StorefrontPage> {
+  const pageSize = opts.pageSize ?? STOREFRONT_PAGE_SIZE;
+  const where = stockPredicate(ctx.tenantId, filter, opts.q);
+
+  return withTenant({ tenantId: ctx.tenantId, userId: null }, async (tx) => {
+    const byFormat = await countByFormat(tx, where);
+    const total = byFormat
+      .filter((row) => !opts.format || row.format === opts.format)
+      .reduce((sum, row) => sum + row.n, 0);
+    const pageCount = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(Math.max(1, opts.page ?? 1), pageCount);
+
+    const copies = filter.showPrices
+      ? sql`, json_agg(
+            json_build_object(
+              'price', p.target_price::text,
+              'media', p.condition_record,
+              'sleeve', p.condition_cover
+            ) ORDER BY p.target_price ASC NULLS LAST, p.id
+          ) AS copies`
+      : sql``;
+    const chosenFormat = opts.format ? sql` AND r.format = ${opts.format}` : sql``;
+
     const result = await tx.execute(sql`
       SELECT
         r.id           AS record_id,
@@ -120,33 +227,44 @@ export async function listStorefront(
         r.label        AS label,
         r.country      AS country,
         r.format       AS format,
-        COUNT(*) FILTER (WHERE p.status = 'verfuegbar') AS avail_count
+        r.cover_image  AS cover_image,
+        COUNT(*)       AS avail_count
+        ${copies}
       FROM records r
-      JOIN purchases p ON p.record_id = r.id AND p.tenant_id = r.tenant_id
-      WHERE ${sql.join(conds, sql` AND `)}
+      JOIN purchases p ON p.record_id = r.id
+      WHERE ${where}${chosenFormat}
       GROUP BY r.id
-      HAVING COUNT(*) FILTER (WHERE p.status = 'verfuegbar') >= 1
-      ORDER BY r.artist, r.title
+      ORDER BY r.artist, r.title, r.id
+      LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}
     `);
-    return result.rows as StorefrontQueryRow[];
-  });
 
-  return rows.map((row): StorefrontRecord => {
-    const meta = [
-      row.release_year,
-      Array.isArray(row.label) && row.label.length > 0 ? row.label.join('/') : null,
-      row.country,
-      row.format,
-    ]
-      .filter(Boolean)
-      .join(' · ');
     return {
-      recordId: Number(row.record_id),
-      title: row.title,
-      artist: row.artist,
-      format: row.format ?? null,
-      meta,
-      availability: Number(row.avail_count) >= 2 ? 'in' : 'low',
+      records: (result.rows as StorefrontQueryRow[]).map(toStorefrontRecord),
+      total,
+      page,
+      pageCount,
+      formats: byFormat.flatMap((row) => (row.format ? [row.format] : [])),
     };
   });
+}
+
+function toStorefrontRecord(row: StorefrontQueryRow): StorefrontRecord {
+  const meta = [
+    row.release_year,
+    Array.isArray(row.label) && row.label.length > 0 ? row.label.join('/') : null,
+    row.country,
+    row.format,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return {
+    recordId: Number(row.record_id),
+    title: row.title,
+    artist: row.artist,
+    format: row.format ?? null,
+    meta,
+    availability: Number(row.avail_count) >= 2 ? 'in' : 'low',
+    coverImage: row.cover_image ?? null,
+    ...(row.copies ? { copies: row.copies } : {}),
+  };
 }

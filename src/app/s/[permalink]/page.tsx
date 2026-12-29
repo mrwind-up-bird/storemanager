@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { getCurrentTenant } from '@/lib/tenant';
 import { resolvePermalink, listStorefront } from '@/lib/storefront';
 import { StorefrontGrid } from './_components/StorefrontGrid';
+import { FormatFilter, Pagination } from './_components/StorefrontNav';
 import { StorefrontSearch } from './_components/StorefrontSearch';
 
 interface Props {
@@ -10,16 +11,21 @@ interface Props {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-function readQ(sp: Record<string, string | string[] | undefined>): string {
-  const raw = sp.q;
+function readText(sp: Record<string, string | string[] | undefined>, key: string): string {
+  const raw = sp[key];
   const value = Array.isArray(raw) ? raw[0] : raw;
   return typeof value === 'string' ? value.trim().slice(0, 80) : '';
+}
+
+function readPage(sp: Record<string, string | string[] | undefined>): number {
+  const text = readText(sp, 'seite');
+  return /^\d{1,6}$/.test(text) ? Math.max(1, Number(text)) : 1;
 }
 
 export default async function PublicStorefrontPage({ params, searchParams }: Props) {
   const { permalink: slug } = await params;
   const sp = await searchParams;
-  const q = readQ(sp);
+  const query = { q: readText(sp, 'q'), format: readText(sp, 'format') };
 
   // getCurrentTenant reads x-tenant-slug from headers — set by edge middleware. NO requireSession.
   const tenant = await getCurrentTenant();
@@ -29,7 +35,11 @@ export default async function PublicStorefrontPage({ params, searchParams }: Pro
     notFound(); // unknown permalink → 404, NEVER another tenant's data
   }
 
-  const records = await listStorefront({ tenantId: tenant.id }, resolved.filter, q || undefined);
+  const list = await listStorefront({ tenantId: tenant.id }, resolved.filter, {
+    q: query.q || undefined,
+    format: query.format || undefined,
+    page: readPage(sp),
+  });
 
   return (
     <main
@@ -65,8 +75,13 @@ export default async function PublicStorefrontPage({ params, searchParams }: Pro
         {resolved.title}
       </h2>
 
-      <StorefrontSearch initialQ={q} />
-      <StorefrontGrid records={records} />
+      <StorefrontSearch key={query.q} initialQ={query.q} />
+      <FormatFilter slug={resolved.slug} query={query} formats={list.formats} />
+      <p style={{ margin: '0 0 14px', fontSize: '14px', color: 'var(--text-2)' }}>
+        {list.total.toLocaleString('de-DE')} Titel auf Lager
+      </p>
+      <StorefrontGrid records={list.records} />
+      <Pagination slug={resolved.slug} query={query} page={list.page} pageCount={list.pageCount} />
 
       <footer
         style={{

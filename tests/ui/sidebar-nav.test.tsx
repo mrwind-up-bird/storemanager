@@ -33,13 +33,13 @@ describe('SidebarNav role gating', () => {
     expect(screen.queryByRole('link', { name: 'Kasse' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Wunschlisten' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Sammlungen' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Schaufenster' })).toBeNull();
   });
 
   it('always shows the non-gated items regardless of role', () => {
     render(<SidebarNav role="kunde" isSuperadmin={false} />);
     expect(screen.getByRole('link', { name: 'Übersicht' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Lagerbestand' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Schaufenster' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Analytik' })).toBeInTheDocument();
   });
 
