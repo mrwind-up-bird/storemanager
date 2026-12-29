@@ -1,0 +1,68 @@
+{
+  "pkg": "storemanager",
+  "globalName": "QRecords",
+  "shape": "package",
+  "buildCmd": "node .design-sync/build-lib.mjs",
+  "srcDir": "../../../src/components/ui",
+  "cssEntry": "styles.css",
+  "extraFonts": [
+    "../../fonts.css"
+  ],
+  "guidelinesGlob": [],
+  "docsMap": {
+    "Button": "../../groups/Aktionen.md",
+    "SegmentedControl": "../../groups/Aktionen.md",
+    "Toggle": "../../groups/Aktionen.md",
+    "Input": "../../groups/Formulare.md",
+    "Textarea": "../../groups/Formulare.md",
+    "Select": "../../groups/Formulare.md",
+    "Checkbox": "../../groups/Formulare.md",
+    "SearchField": "../../groups/Formulare.md",
+    "StatusBadge": "../../groups/Status.md",
+    "ConditionPill": "../../groups/Status.md",
+    "Spinner": "../../groups/Status.md",
+    "Card": "../../groups/Flaechen.md",
+    "Surface": "../../groups/Flaechen.md",
+    "Modal": "../../groups/Flaechen.md",
+    "Sheet": "../../groups/Flaechen.md",
+    "VinylDisc": "../../groups/Marke.md",
+    "CoverPlaceholder": "../../groups/Marke.md"
+  },
+  "dtsPropsFor": {
+    "Input": "/** Red border and background, sets aria-invalid. */ error?: boolean; type?: string; value?: string; defaultValue?: string; onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void; onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void; placeholder?: string; autoComplete?: string; inputMode?: \"text\" | \"decimal\" | \"numeric\" | \"email\" | \"search\"; readOnly?: boolean; id?: string; name?: string; required?: boolean; disabled?: boolean; className?: string; style?: React.CSSProperties; \"aria-label\"?: string; ",
+    "SearchField": "/** Pill shape. Default true; false uses the 14px field radius. */ pill?: boolean; type?: string; value?: string; defaultValue?: string; onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void; onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void; placeholder?: string; autoComplete?: string; inputMode?: \"text\" | \"decimal\" | \"numeric\" | \"email\" | \"search\"; readOnly?: boolean; id?: string; name?: string; required?: boolean; disabled?: boolean; className?: string; style?: React.CSSProperties; \"aria-label\"?: string; ",
+    "Textarea": "error?: boolean; rows?: number; value?: string; defaultValue?: string; onChange?: (e: React.ChangeEvent<HTMLTextAreaElement>) => void; placeholder?: string; readOnly?: boolean; id?: string; name?: string; required?: boolean; disabled?: boolean; className?: string; style?: React.CSSProperties; \"aria-label\"?: string; ",
+    "Select": "options: { value: string; label: string }[]; value: string; /** Receives the value, not the event. */ onChange: (value: string) => void; error?: boolean; id?: string; name?: string; required?: boolean; disabled?: boolean; className?: string; style?: React.CSSProperties; \"aria-label\"?: string; ",
+    "Card": "/** Shadow step. Default 1. */ elevation?: 1 | 2 | 3; onClick?: (e: React.MouseEvent<HTMLDivElement>) => void; id?: string; className?: string; style?: React.CSSProperties; children: React.ReactNode;",
+    "Surface": "/** 1 = --surface, 2 = --surface-2, 3 = --surface-3. Default 1. */ level?: 1 | 2 | 3; onClick?: (e: React.MouseEvent<HTMLDivElement>) => void; id?: string; className?: string; style?: React.CSSProperties; children: React.ReactNode;",
+    "SegmentedControl": "options: { value: string; label: string }[]; value: string; /** Receives the value, not the event. */ onChange: (value: string) => void; \"aria-label\": string; className?: string;"
+  },
+  "overrides": {
+    "Modal": {
+      "cardMode": "single",
+      "viewport": "640x460",
+      "primaryStory": "EtikettenDrucken"
+    },
+    "Sheet": {
+      "cardMode": "single",
+      "viewport": "900x560",
+      "primaryStory": "Schnellverkauf"
+    },
+    "Surface": {
+      "cardMode": "column"
+    },
+    "SearchField": {
+      "cardMode": "column"
+    },
+    "VinylDisc": {
+      "cardMode": "column"
+    },
+    "StatusBadge": {
+      "cardMode": "column"
+    },
+    "Card": {
+      "cardMode": "column"
+    }
+  },
+  "readmeHeader": ".design-sync/conventions.md"
+}

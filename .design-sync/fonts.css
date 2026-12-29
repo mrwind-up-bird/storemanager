@@ -1,0 +1,5 @@
+/* next/font serves these files in the app. The design system needs plain @font-face rules,
+   under the family names that src/styles/tokens.css already uses. */
+@font-face { font-family: 'Bricolage Grotesque'; src: url('../src/fonts/BricolageGrotesque-Variable.woff2') format('woff2'); font-weight: 500 800; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Hanken Grotesk'; src: url('../src/fonts/HankenGrotesk-Variable.woff2') format('woff2'); font-weight: 400 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Geist Mono'; src: url('../src/fonts/GeistMono-Variable.woff2') format('woff2'); font-weight: 400 500; font-style: normal; font-display: swap; }
