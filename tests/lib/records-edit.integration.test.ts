@@ -93,6 +93,16 @@ describe('getRecordDetail', () => {
   });
 });
 
+describe('Ankauf dedup by medium', () => {
+  it('files the CD and the vinyl of one release as two records', async () => {
+    const vinyl = await acquire({ title: 'Two Media', format: 'Vinyl' });
+    const cd = await acquire({ title: 'Two Media', format: 'CD' });
+    expect(cd.recordId).not.toBe(vinyl.recordId);
+    expect((await getRecordDetail(ctx(), vinyl.recordId))!.copies).toHaveLength(1);
+    expect((await getRecordDetail(ctx(), cd.recordId))!.format).toBe('CD');
+  });
+});
+
 describe('updateRecord', () => {
   it('replaces metadata + classification (genres/styles/tags/notes)', async () => {
     const { recordId } = await acquire({ title: 'Editable' });

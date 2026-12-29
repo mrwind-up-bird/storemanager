@@ -175,8 +175,8 @@ test.describe('Slice 4 — Analytik + Batch-Ankauf + Etiketten', () => {
     // the row checkbox now carries its name via aria-label instead of visible label text, so a
     // `label` element with that text no longer exists to click — target the (visually-hidden,
     // clip-rect) input directly via its accessible name and `force` past the visibility check.
-    await page.getByLabel(/für Etikettendruck auswählen/).first().check({ force: true });
-    await expect(page.getByLabel(/für Etikettendruck auswählen/).first()).toBeChecked();
+    await page.getByLabel(/auswählen$/).first().check({ force: true });
+    await expect(page.getByLabel(/auswählen$/).first()).toBeChecked();
     const openBtn = page.getByTestId('label-print-open');
     await expect(openBtn).toBeEnabled();
     await openBtn.click();

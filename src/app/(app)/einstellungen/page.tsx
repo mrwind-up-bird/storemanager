@@ -2,17 +2,19 @@ import { forbidden } from 'next/navigation';
 import { requireSession } from '@/auth/session';
 import { getCurrentTenant } from '@/lib/tenant';
 import { getConnection } from '@/lib/discogs-connection';
+import { listStorageLocations } from '@/lib/storage-locations';
 import { listTeamUsers } from '@/lib/team';
 import { getEntitlements } from '@/lib/gating';
 import { getSubscriptionForTenant, listPlans } from '@/lib/billing/store';
 import { TabNav } from './_components/TabNav';
 import { ShopInfoForm } from './_components/ShopInfoForm';
 import { DiscogsTab } from './_components/DiscogsTab';
+import { StorageLocationsTab } from './_components/StorageLocationsTab';
 import { TeamTab } from './_components/TeamTab';
 import { AboTab } from './_components/AboTab';
 
-export type SettingsTab = 'info' | 'discogs' | 'team' | 'abo';
-const SETTINGS_TABS: readonly SettingsTab[] = ['info', 'discogs', 'team', 'abo'];
+export type SettingsTab = 'info' | 'lagerorte' | 'discogs' | 'team' | 'abo';
+const SETTINGS_TABS: readonly SettingsTab[] = ['info', 'lagerorte', 'discogs', 'team', 'abo'];
 
 export default async function EinstellungenPage({
   searchParams,
@@ -49,6 +51,11 @@ export default async function EinstellungenPage({
       >
         {tab === 'info' ? (
           <ShopInfoForm initialName={tenant.name} initialColor={tenant.branding.primaryColor} />
+        ) : null}
+        {tab === 'lagerorte' ? (
+          <StorageLocationsTab
+            locations={await listStorageLocations({ tenantId: tenant.id, userId: user.id })}
+          />
         ) : null}
         {tab === 'discogs' ? (
           <DiscogsTab

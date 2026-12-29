@@ -11,6 +11,7 @@ export interface CreateCollectionInput {
   sellerContact?: string;
   note?: string;
   acquiredAt?: Date;
+  storageLocationId?: number | null; // applies to every item of the batch
   items: AnkaufInput[]; // reuse AnkaufInput per item
 }
 
@@ -72,7 +73,13 @@ export async function createCollection(
     const purchaseIds: number[] = [];
     const recordIds: number[] = [];
     for (const item of input.items) {
-      const { recordId, purchaseId } = await acquireOne(tx, ctx, item, collectionId);
+      const { recordId, purchaseId } = await acquireOne(
+        tx,
+        ctx,
+        item,
+        collectionId,
+        input.storageLocationId ?? null,
+      );
       purchaseIds.push(purchaseId);
       recordIds.push(recordId);
     }

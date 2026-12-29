@@ -27,6 +27,7 @@ const SOUND_TENANT_ID_TABLES = [
   'collections',
   'subscriptions',
   'record_embeddings',
+  'storage_locations',
 ];
 
 type FakeOpts = {

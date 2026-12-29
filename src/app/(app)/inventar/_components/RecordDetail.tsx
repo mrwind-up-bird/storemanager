@@ -23,6 +23,7 @@ import { EditRecordModal } from './EditRecordModal';
 export interface RecordDetailProps {
   detail: RecordDetailData;
   canEdit: boolean;
+  locations: { id: number; label: string }[];
 }
 
 const discColor = (format: string | null) => (format === 'CD' ? 'var(--info)' : 'var(--accent)');
@@ -34,7 +35,7 @@ const STATUS_META: Record<RecordCopy['status'], { label: string; color: string }
   verliehen: { label: 'Verliehen', color: 'var(--info)' },
 };
 
-export function RecordDetail({ detail, canEdit }: RecordDetailProps) {
+export function RecordDetail({ detail, canEdit, locations }: RecordDetailProps) {
   const router = useRouter();
   const [editOpen, setEditOpen] = useState(false);
   const [sellCopy, setSellCopy] = useState<RecordCopy | null>(null);
@@ -177,6 +178,12 @@ export function RecordDetail({ detail, canEdit }: RecordDetailProps) {
                     <span style={microLabel}>Eingang</span>
                     <span style={{ fontFamily: 'var(--font-mono)', fontSize: 13.5, color: 'var(--text-2)' }}>{copy.acquiredAt ? new Date(copy.acquiredAt).toLocaleDateString('de-DE') : '—'}</span>
                   </div>
+                  {!sold && copy.storageLocation && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span style={microLabel}>Lagerort</span>
+                      <span style={{ fontSize: 13.5, color: 'var(--text-2)' }}>{copy.storageLocation}</span>
+                    </div>
+                  )}
                   {canEdit && copy.status === 'verfuegbar' && (
                     <button type="button" onClick={() => onReserve(copy.purchaseId)} style={secondaryPill}>Reservieren</button>
                   )}
@@ -210,7 +217,7 @@ export function RecordDetail({ detail, canEdit }: RecordDetailProps) {
         />
       )}
 
-      {editOpen && <EditRecordModal detail={detail} onClose={() => setEditOpen(false)} />}
+      {editOpen && <EditRecordModal detail={detail} locations={locations} onClose={() => setEditOpen(false)} />}
     </div>
   );
 }

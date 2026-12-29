@@ -416,6 +416,7 @@ async function ensureRecord(
     country: rec.country,
     year: rec.releaseYear,
     label: rec.label,
+    format: rec.format,
   });
 
   const existing = await db
@@ -663,7 +664,7 @@ export async function resetFreeshopGatingState(ownerPool: Pool, tenantId: number
 
   // Nicht-Seed-Bestände löschen: purchases → collections → records (FK-Reihenfolge).
   const keepHashes = FREESHOP_RECORDS.map((r) =>
-    recordHash({ title: r.title, artist: r.artist, country: r.country, year: r.releaseYear, label: r.label }),
+    recordHash({ title: r.title, artist: r.artist, country: r.country, year: r.releaseYear, label: r.label, format: r.format }),
   );
   const stale = await db
     .select({ id: schema.records.id })

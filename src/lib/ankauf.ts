@@ -40,6 +40,7 @@ export async function acquireOne(
   ctx: TenantCtx,
   input: AnkaufInput,
   collectionId: number | null,
+  storageLocationId: number | null = null,
 ): Promise<{ recordId: number; purchaseId: number }> {
   const { release } = input;
   const hash = recordHash({
@@ -48,6 +49,7 @@ export async function acquireOne(
     country: release.country,
     year: release.year ?? undefined,
     label: release.label,
+    format: release.format,
   });
 
   const [rec] = await tx
@@ -93,6 +95,7 @@ export async function acquireOne(
       status: 'verfuegbar',
       discogsListingStatus: input.listOnDiscogs ? 'pending' : 'not_listed',
       collectionId,
+      storageLocationId,
     })
     .returning({ id: purchases.id });
 

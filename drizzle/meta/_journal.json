@@ -127,6 +127,27 @@
       "when": 1784142469276,
       "tag": "0017_old_sauron",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798504089228,
+      "tag": "0018_hash_format",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798504159774,
+      "tag": "0019_storage_locations",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798504160388,
+      "tag": "0020_storage_locations_rls",
+      "breakpoints": true
     }
   ]
 }

@@ -10,6 +10,7 @@ import { getEntitlements } from '@/lib/gating';
 import { updateRecord, RecordHashConflictError } from '@/lib/records';
 import { updatePurchase, addCopy, duplicateCopy, deleteCopy, CopyEditError } from '@/lib/copies';
 import { enqueueEmbeddingRefresh, enqueueWishlistMatch, enqueueDiscogsListing } from '@/lib/jobs';
+import { assignStorageLocation, StorageLocationError } from '@/lib/storage-locations';
 import { paginateInventory, type InventoryRow } from '@/lib/inventory';
 
 // ── shared field rules ───────────────────────────────────────────────────────
@@ -81,6 +82,7 @@ const updatePurchaseSchema = z.object({
   conditionCover: z.number().int().min(0).max(7).nullable(),
   status: z.enum(['verfuegbar', 'reserviert', 'verliehen']),
   notes: notesText.nullable(),
+  storageLocationId: z.number().int().positive().nullable().optional(),
 });
 
 function mapCopyError(err: unknown): ActionErr | null {
@@ -90,6 +92,7 @@ function mapCopyError(err: unknown): ActionErr | null {
       sold_immutable: 'Verkaufte Exemplare können nicht bearbeitet oder gelöscht werden.',
       referenced: 'Exemplar ist mit einem Verkauf verknüpft und kann nicht gelöscht werden.',
       invalid_status: 'Verkauf läuft über die Kasse — Status „verkauft" ist hier nicht setzbar.',
+      invalid_location: 'Dieser Lagerort existiert nicht mehr. Bitte Seite neu laden.',
     };
     return { ok: false, reason: 'validation', message: msg[err.reason] ?? 'Aktion nicht möglich.' };
   }
@@ -222,6 +225,33 @@ export async function deleteCopyAction(input: unknown): Promise<{ ok: true } | A
     return { ok: false, reason: 'error' };
   }
   return { ok: true };
+}
+
+const assignLocationSchema = z.object({
+  purchaseIds: z.array(z.number().int().positive()).min(1).max(1000),
+  storageLocationId: z.number().int().positive().nullable(),
+});
+
+export async function assignStorageLocationAction(
+  input: unknown,
+): Promise<{ ok: true; updated: number } | ActionErr> {
+  const user = await requireSession();
+  if (user.role === 'kunde') forbidden();
+  if (!(await isValidOrigin())) return { ok: false, reason: 'error', message: 'Ungültige Herkunft (Origin).' };
+
+  const parsed = assignLocationSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, reason: 'validation', message: 'Ungültige Eingaben.' };
+
+  const ctx = { tenantId: user.tenantId, userId: user.id };
+  try {
+    const updated = await assignStorageLocation(ctx, parsed.data.purchaseIds, parsed.data.storageLocationId);
+    revalidatePath('/inventar', 'layout');
+    return { ok: true, updated };
+  } catch (err) {
+    if (err instanceof StorageLocationError) return { ok: false, reason: 'validation', message: err.message };
+    console.error('[inventar] assignStorageLocation failed', err);
+    return { ok: false, reason: 'error' };
+  }
 }
 
 // ── "Mehr laden" — nächste Keyset-Seite der Lagerbestand-Liste ────────────────

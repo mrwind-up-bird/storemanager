@@ -18,6 +18,7 @@ const TENANT_SCOPED_TABLES = [
   'collections',
   'subscriptions',
   'record_embeddings',
+  'storage_locations',
 ] as const;
 
 /**

@@ -172,7 +172,7 @@ export async function importQrecords(): Promise<ImportSummary> {
     };
 
     const hashOf = (r: V1Record) =>
-      recordHash({ title: r.title, artist: r.artist, country: r.country, year: r.release_year, label: r.label ?? [] });
+      recordHash({ title: r.title, artist: r.artist, country: r.country, year: r.release_year, label: r.label ?? [], format: r.format });
 
     if (dryRun) {
       const distinctHashes = new Set(media.map(hashOf));
@@ -235,7 +235,7 @@ export async function importQrecords(): Promise<ImportSummary> {
           })
           .returning({ id: schema.records.id });
         const recordId = ins!.id;
-        // Hash-Kollision (z.B. LP+CD desselben Release — format ist NICHT im Hash): derselbe Record,
+        // Hash-Kollision (dieselbe Pressung mehrfach in v1 angelegt): derselbe Record,
         // zusätzliche Exemplare. Distinkt zählen statt pro Zeile hochzählen (Aletheia #3).
         if (insertedIds.has(recordId)) summary.recordsCollapsed++;
         else insertedIds.add(recordId);

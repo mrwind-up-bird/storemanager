@@ -11,6 +11,12 @@ import { updateTenantInfo } from '@/lib/tenant-settings';
 import { getConnection } from '@/lib/discogs-connection';
 import { getDiscogsAdapter } from '@/lib/discogs';
 import { getEntitlements, LimitExceededError } from '@/lib/gating';
+import {
+  createStorageLocation,
+  deleteStorageLocation,
+  updateStorageLocation,
+  StorageLocationError,
+} from '@/lib/storage-locations';
 import { createTeamUser, resetTeamUserPassword, DuplicateEmailError } from '@/lib/team';
 import { getEmailAdapter, sendCredentialsEmail } from '@/lib/email';
 import { tenantUrl } from '@/env';
@@ -225,4 +231,57 @@ export async function openPortalAction(): Promise<void> {
     returnUrl: `${tenantUrl(tenant.slug)}/einstellungen?tab=abo`,
   });
   redirect(url);
+}
+
+// ---------------------------------------------------------------------------
+// Lagerorte-Tab
+// ---------------------------------------------------------------------------
+
+export type StorageLocationResult = { ok: true } | { ok: false; error: string };
+
+const locationId = z.number().int().positive();
+const locationSchema = z.object({
+  room: z.string().trim().min(1, 'Bitte einen Raum angeben.').max(60),
+  shelf: z.string().trim().max(60),
+  compartment: z.string().trim().max(60),
+});
+
+async function runLocationChange(
+  change: (ctx: { tenantId: number; userId: number }) => Promise<unknown>,
+): Promise<StorageLocationResult> {
+  const user = await requireSession();
+  if (!(user.role === 'admin' || user.isSuperadmin)) forbidden();
+  if (!(await isValidOrigin())) return { ok: false, error: 'Ungültige Herkunft (Origin).' };
+
+  try {
+    await change({ tenantId: user.tenantId, userId: user.id });
+  } catch (err) {
+    if (err instanceof StorageLocationError) return { ok: false, error: err.message };
+    if (err instanceof z.ZodError) {
+      return { ok: false, error: err.issues[0]?.message ?? 'Ungültige Eingaben.' };
+    }
+    console.error('[einstellungen] storage location change failed', err);
+    return { ok: false, error: 'Speichern fehlgeschlagen.' };
+  }
+  revalidatePath('/einstellungen');
+  revalidatePath('/inventar', 'layout');
+  revalidatePath('/ankauf');
+  return { ok: true };
+}
+
+export async function createStorageLocationAction(input: unknown): Promise<StorageLocationResult> {
+  return runLocationChange((ctx) => createStorageLocation(ctx, locationSchema.parse(input)));
+}
+
+export async function updateStorageLocationAction(
+  id: unknown,
+  input: unknown,
+): Promise<StorageLocationResult> {
+  return runLocationChange((ctx) =>
+    updateStorageLocation(ctx, locationId.parse(id), locationSchema.parse(input)),
+  );
+}
+
+export async function deleteStorageLocationAction(id: unknown): Promise<StorageLocationResult> {
+  return runLocationChange((ctx) => deleteStorageLocation(ctx, locationId.parse(id)));
 }

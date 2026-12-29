@@ -19,6 +19,7 @@ import {
   DEFAULT_CONDITION_COVER,
   type ConditionGrade,
 } from '@/lib/pricing';
+import { Select } from '@/components/ui/Select';
 import { fromCents } from '@/lib/money';
 import { formatEuroCents } from '@/lib/format';
 import {
@@ -32,6 +33,7 @@ import type { EditableStatus } from '@/lib/copies';
 
 export interface EditRecordModalProps {
   detail: RecordDetail;
+  locations: { id: number; label: string }[];
   onClose: () => void;
 }
 
@@ -220,7 +222,15 @@ function ChipEditor({
 }
 
 // ── One editable copy (purchases row) ─────────────────────────────────────────
-function CopyRow({ copy, index }: { copy: RecordCopy; index: number }) {
+function CopyRow({
+  copy,
+  index,
+  locations,
+}: {
+  copy: RecordCopy;
+  index: number;
+  locations: { id: number; label: string }[];
+}) {
   const router = useRouter();
   const sold = copy.status === 'verkauft';
 
@@ -229,6 +239,7 @@ function CopyRow({ copy, index }: { copy: RecordCopy; index: number }) {
   const [cr, setCr] = useState<ConditionGrade>((copy.conditionRecord ?? DEFAULT_CONDITION_RECORD) as ConditionGrade);
   const [cc, setCc] = useState<ConditionGrade>((copy.conditionCover ?? DEFAULT_CONDITION_COVER) as ConditionGrade);
   const [status, setStatus] = useState<EditableStatus>(sold ? 'verfuegbar' : (copy.status as EditableStatus));
+  const [locationId, setLocationId] = useState(copy.storageLocationId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState(false);
@@ -248,6 +259,7 @@ function CopyRow({ copy, index }: { copy: RecordCopy; index: number }) {
       conditionCover: cc,
       status,
       notes: copy.notes ?? null,
+      storageLocationId: locationId,
     });
     setBusy(false);
     if (res.ok) router.refresh();
@@ -310,6 +322,20 @@ function CopyRow({ copy, index }: { copy: RecordCopy; index: number }) {
               <span style={microLabel}>Ziel-VK €</span>
               <input inputMode="decimal" value={vk} onChange={(e) => setVk(e.target.value)} className="focus-ring-field" style={{ ...monoInput, minHeight: 40, borderColor: vkBad ? 'var(--bad)' : 'var(--border-strong)' }} />
             </label>
+            {locations.length > 0 && (
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                <span style={microLabel}>Lagerort</span>
+                <Select
+                  value={locationId != null ? String(locationId) : ''}
+                  onChange={(v) => setLocationId(v ? Number(v) : null)}
+                  options={[
+                    { value: '', label: 'Kein Lagerort' },
+                    ...locations.map((l) => ({ value: String(l.id), label: l.label })),
+                  ]}
+                  style={{ minHeight: 40 }}
+                />
+              </label>
+            )}
             <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
               <span style={microLabel}>Status</span>
               <div role="radiogroup" aria-label="Status" style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
@@ -378,7 +404,7 @@ function StatCard({ label, value, color }: { label: string; value: string; color
 }
 
 // ── Main modal ────────────────────────────────────────────────────────────────
-export function EditRecordModal({ detail, onClose }: EditRecordModalProps) {
+export function EditRecordModal({ detail, locations, onClose }: EditRecordModalProps) {
   const router = useRouter();
   const [tab, setTab] = useState<TabKey>('daten');
 
@@ -579,7 +605,7 @@ export function EditRecordModal({ detail, onClose }: EditRecordModalProps) {
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {detail.copies.length === 0 && <p style={{ color: 'var(--text-3)', fontSize: 13.5 }}>Noch keine Exemplare — &bdquo;Neuer Ankauf&ldquo; legt das erste an.</p>}
-                {detail.copies.map((copy, i) => <CopyRow key={copy.purchaseId} copy={copy} index={i} />)}
+                {detail.copies.map((copy, i) => <CopyRow key={copy.purchaseId} copy={copy} index={i} locations={locations} />)}
               </div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '12px 14px', borderRadius: 'var(--r-md)', background: 'var(--info-soft)', color: 'var(--info)', fontSize: 12.5 }}>
                 <span aria-hidden="true">ⓘ</span> Exemplar-Änderungen werden je Zeile direkt gespeichert. Verkäufe laufen über die Kasse.

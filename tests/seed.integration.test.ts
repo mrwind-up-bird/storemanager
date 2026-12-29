@@ -142,7 +142,7 @@ describe('Seed enrichment', () => {
     // Stale Record: Hash matcht keinen FREESHOP_RECORDS-Eintrag → resetFreeshopGatingState
     // markiert ihn als stale und löscht ihn.
     const staleHash = recordHash({
-      title: 'Stale Ghost Pressing', artist: 'Nobody', country: 'US', year: 1999, label: ['none'],
+      title: 'Stale Ghost Pressing', artist: 'Nobody', country: 'US', year: 1999, label: ['none'], format: 'Vinyl',
     });
     const { rows: recRows } = await ownerPool.query<{ id: number }>(
       `INSERT INTO records (tenant_id, title, artist, label, country, release_year, format, genre, hash)

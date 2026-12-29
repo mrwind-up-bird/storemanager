@@ -2,6 +2,7 @@ import {
   boolean,
   check,
   customType,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -13,6 +14,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   varchar,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
@@ -254,6 +256,31 @@ export const recordEmbeddings = pgTable(
   }),
 );
 
+/** Where copies are kept in the shop. Shelf and compartment are '' (not NULL) when unused, so the
+ *  unique index also catches a room that is entered twice without them. */
+export const storageLocations = pgTable(
+  'storage_locations',
+  {
+    id: serial('id').primaryKey(),
+    tenantId: integer('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    room: text('room').notNull(),
+    shelf: text('shelf').notNull().default(''),
+    compartment: text('compartment').notNull().default(''),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => ({
+    tenantIdUnique: unique('storage_locations_tenant_id').on(t.tenantId, t.id),
+    tenantPlaceUnique: uniqueIndex('storage_locations_tenant_place').on(
+      t.tenantId,
+      sql`lower(${t.room})`,
+      sql`lower(${t.shelf})`,
+      sql`lower(${t.compartment})`,
+    ),
+  }),
+);
+
 export const purchases = pgTable(
   'purchases',
   {
@@ -281,6 +308,7 @@ export const purchases = pgTable(
       .default('not_listed'),
     // ── Slice 4: optional link to the batch-Ankauf collection this copy came from ──
     collectionId: integer('collection_id').references(() => collections.id),
+    storageLocationId: integer('storage_location_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
   },
@@ -288,6 +316,14 @@ export const purchases = pgTable(
     tenantStatusIdx: index('purchases_tenant_status_idx').on(t.tenantId, t.status),
     recordIdx: index('purchases_record_idx').on(t.recordId),
     collectionIdx: index('purchases_collection_idx').on(t.tenantId, t.collectionId),
+    storageLocationIdx: index('purchases_storage_location_idx').on(t.tenantId, t.storageLocationId),
+    // Foreign key checks bypass RLS. Including tenant_id is what stops a copy from pointing at
+    // another tenant's location.
+    storageLocationFk: foreignKey({
+      name: 'purchases_storage_location_fk',
+      columns: [t.tenantId, t.storageLocationId],
+      foreignColumns: [storageLocations.tenantId, storageLocations.id],
+    }),
     conditionRecordRange: check(
       'purchases_condition_record_range',
       sql`${t.conditionRecord} BETWEEN 0 AND 7`,

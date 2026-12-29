@@ -27,6 +27,7 @@ const CONDITION_OPTIONS = [
 
 export interface FilterBarProps {
   genreOptions: string[];
+  locations?: { id: number; label: string }[];
   resultCount: number;
   valueAvailable: number;
   kiEnabled: boolean;
@@ -34,7 +35,7 @@ export interface FilterBarProps {
   isAdmin: boolean;
 }
 
-export function FilterBar({ genreOptions, resultCount, valueAvailable, kiEnabled, planName, isAdmin }: FilterBarProps) {
+export function FilterBar({ genreOptions, locations = [], resultCount, valueAvailable, kiEnabled, planName, isAdmin }: FilterBarProps) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -229,6 +230,19 @@ export function FilterBar({ genreOptions, resultCount, valueAvailable, kiEnabled
           aria-label="Zustand filtern"
           style={{ minWidth: 180 }}
         />
+        {locations.length > 0 && (
+          <Select
+            options={[
+              { value: '', label: 'Alle Lagerorte' },
+              { value: 'ohne', label: 'Ohne Lagerort' },
+              ...locations.map((l) => ({ value: String(l.id), label: l.label })),
+            ]}
+            value={searchParams.get('lagerort') ?? ''}
+            onChange={(v) => setParam('lagerort', v)}
+            aria-label="Lagerort filtern"
+            style={{ minWidth: 170 }}
+          />
+        )}
         <button
           type="button"
           onClick={reset}

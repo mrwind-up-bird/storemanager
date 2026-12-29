@@ -19,6 +19,7 @@ export interface ViewToggleProps {
   total: number;
   kiUnavailable?: boolean;
   initialCursor?: string | null;
+  locations?: { id: number; label: string }[];
 }
 
 export function ViewToggle({
@@ -26,6 +27,7 @@ export function ViewToggle({
   total,
   kiUnavailable,
   initialCursor = null,
+  locations = [],
 }: ViewToggleProps) {
   const [view, setView] = useState<'list' | 'tiles'>('tiles');
   const searchParams = useSearchParams();
@@ -197,7 +199,7 @@ export function ViewToggle({
         />
       </div>
       {view === 'list' ? (
-        <InventoryList rows={rows} total={total} />
+        <InventoryList locations={locations} rows={rows} total={total} />
       ) : (
         <InventoryTiles rows={rows} />
       )}

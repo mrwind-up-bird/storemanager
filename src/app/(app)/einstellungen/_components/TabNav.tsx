@@ -3,6 +3,7 @@ import type { SettingsTab } from '../page';
 
 const TABS: { key: SettingsTab; label: string }[] = [
   { key: 'info', label: 'Info' },
+  { key: 'lagerorte', label: 'Lagerorte' },
   { key: 'discogs', label: 'Discogs' },
   { key: 'team', label: 'Team' },
   { key: 'abo', label: 'Abo' },
