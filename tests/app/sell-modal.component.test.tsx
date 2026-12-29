@@ -24,6 +24,8 @@ vi.mock('@/app/(app)/kasse/actions', () => ({ createSale, reserve, cancelReserva
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 import { SellModal } from '@/app/(app)/inventar/_components/SellModal';
+vi.mock('@/app/(app)/inventar/actions', () => ({ assignStorageLocationAction: vi.fn() }));
+
 import { InventoryList } from '@/app/(app)/inventar/_components/InventoryList';
 import type { InventoryRow } from '@/lib/inventory';
 
@@ -44,6 +46,7 @@ const baseRow: InventoryRow = {
   conditionCover: 5,
   discogsId: null,
   coverImage: null,
+  storageLocation: null,
 };
 
 beforeEach(() => {

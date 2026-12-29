@@ -45,7 +45,10 @@ vi.mock('next/navigation', () => ({
 }));
 
 // ViewToggle imports loadMoreInventory from ../actions (a 'use server' module) — mock it.
-vi.mock('@/app/(app)/inventar/actions', () => ({ loadMoreInventory: mockLoadMore }));
+vi.mock('@/app/(app)/inventar/actions', () => ({
+  loadMoreInventory: mockLoadMore,
+  assignStorageLocationAction: vi.fn(),
+}));
 
 // InventoryList's "Etiketten drucken" flow renders LabelPrintModal, which loads jsPDF/qrcode via
 // dynamic import() inside its submit handler — mock both the same way label-print-modal.test.tsx
@@ -102,6 +105,7 @@ const ROWS: InventoryRow[] = [
     conditionCover: 5,
     discogsId: 249232,
     coverImage: 'https://i.discogs.com/violator.jpg',
+    storageLocation: null,
   },
   {
     copyId: 2,
@@ -120,6 +124,7 @@ const ROWS: InventoryRow[] = [
     conditionCover: 3,
     discogsId: null,
     coverImage: null,
+    storageLocation: null,
   },
 ];
 
@@ -239,11 +244,11 @@ describe('InventoryList — row-selection checkbox accessible name', () => {
     render(<InventoryList rows={ROWS} total={ROWS.length} />);
     // The accessible name must still resolve (existing consumers rely on getByLabel/getByRole).
     expect(
-      screen.getByLabelText(`„${ROWS[0].title}" für Etikettendruck auswählen`),
+      screen.getByLabelText(`„${ROWS[0].title}" auswählen`),
     ).toBeInTheDocument();
     // But it must NOT appear as a visible sentence in the row (it used to duplicate the Artikel
     // column and blow out the selection column — see InventoryList.tsx / Checkbox.tsx).
-    expect(screen.queryByText(`„${ROWS[0].title}" für Etikettendruck auswählen`)).not.toBeInTheDocument();
+    expect(screen.queryByText(`„${ROWS[0].title}" auswählen`)).not.toBeInTheDocument();
   });
 });
 
@@ -255,8 +260,8 @@ describe('InventoryList — label print item mapping', () => {
     render(<InventoryList rows={ROWS} total={ROWS.length} />);
 
     // Select both rows — ROWS[0] has a discogsId, ROWS[1] does not (see fixture above).
-    await user.click(screen.getByRole('checkbox', { name: `„${ROWS[0].title}" für Etikettendruck auswählen` }));
-    await user.click(screen.getByRole('checkbox', { name: `„${ROWS[1].title}" für Etikettendruck auswählen` }));
+    await user.click(screen.getByRole('checkbox', { name: `„${ROWS[0].title}" auswählen` }));
+    await user.click(screen.getByRole('checkbox', { name: `„${ROWS[1].title}" auswählen` }));
 
     await user.click(screen.getByTestId('label-print-open'));
     await user.click(screen.getByTestId('label-print-submit'));
@@ -277,8 +282,8 @@ describe('InventoryList — selection state after a rows prop change', () => {
     const user = userEvent.setup();
     const { rerender } = render(<InventoryList rows={ROWS} total={ROWS.length} />);
 
-    await user.click(screen.getByRole('checkbox', { name: `„${ROWS[0].title}" für Etikettendruck auswählen` }));
-    await user.click(screen.getByRole('checkbox', { name: `„${ROWS[1].title}" für Etikettendruck auswählen` }));
+    await user.click(screen.getByRole('checkbox', { name: `„${ROWS[0].title}" auswählen` }));
+    await user.click(screen.getByRole('checkbox', { name: `„${ROWS[1].title}" auswählen` }));
 
     expect(screen.getByText('2 ausgewählt')).toBeInTheDocument();
     expect(screen.getByTestId('label-print-open')).toBeEnabled();

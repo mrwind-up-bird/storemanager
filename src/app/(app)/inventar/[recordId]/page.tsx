@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { requireSession } from '@/auth/session';
 import { getCurrentTenant } from '@/lib/tenant';
 import { getRecordDetail } from '@/lib/records';
+import { listStorageLocations } from '@/lib/storage-locations';
 import { RecordDetail } from '../_components/RecordDetail';
 
 export default async function RecordDetailPage({
@@ -23,5 +24,9 @@ export default async function RecordDetailPage({
 
   const canEdit = user.role !== 'kunde';
 
-  return <RecordDetail detail={detail} canEdit={canEdit} />;
+  const locations = canEdit
+    ? await listStorageLocations({ tenantId: tenant.id, userId: user.id })
+    : [];
+
+  return <RecordDetail detail={detail} canEdit={canEdit} locations={locations} />;
 }

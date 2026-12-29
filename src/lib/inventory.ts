@@ -1,7 +1,8 @@
 import 'server-only';
-import { and, asc, eq, gte, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gte, isNull, sql, type SQL } from 'drizzle-orm';
 import { withTenant } from '@/db/tenant';
-import { records, purchases, recordEmbeddings, type RecordStatus } from '@/db/schema';
+import { records, purchases, recordEmbeddings, storageLocations, type RecordStatus } from '@/db/schema';
+import { storageLabelSql } from '@/lib/storage-locations';
 import { getEmbeddingsAdapter } from '@/lib/embeddings';
 import { getEntitlements } from '@/lib/gating';
 
@@ -14,6 +15,7 @@ export type InventoryFilters = {
   genre?: string;
   condition?: ConditionBand;
   status?: InventoryStatus;
+  location?: number | 'none'; // storage_locations.id, or copies without one
 };
 
 export type InventoryRow = {
@@ -33,6 +35,7 @@ export type InventoryRow = {
   conditionCover: number | null;
   discogsId: number | null;
   coverImage: string | null; // Discogs cover URL (imported from v1) — null → placeholder
+  storageLocation: string | null;
 };
 
 export type InventoryAggregates = {
@@ -80,7 +83,7 @@ export function decodeCursor(raw: string): InventoryCursor | null {
   return null;
 }
 
-/** base predicates (tenant + q + format + genre + condition) — the status tab is NEVER part of this set. */
+/** base predicates (tenant + q + format + genre + condition + location) — the status tab is NEVER part of this set. */
 function basePreds(tenantId: number, f: InventoryFilters): SQL[] {
   const preds: SQL[] = [
     eq(records.tenantId, tenantId),
@@ -96,6 +99,8 @@ function basePreds(tenantId: number, f: InventoryFilters): SQL[] {
   if (f.format) preds.push(eq(records.format, f.format));
   if (f.genre) preds.push(sql`${f.genre} = ANY(${records.genre})`);
   if (f.condition) preds.push(gte(purchases.conditionRecord, CONDITION_BANDS[f.condition]));
+  if (f.location === 'none') preds.push(isNull(purchases.storageLocationId));
+  else if (f.location) preds.push(eq(purchases.storageLocationId, f.location));
   return preds;
 }
 
@@ -134,9 +139,11 @@ export async function listInventory(
         conditionCover: purchases.conditionCover,
         discogsId: records.discogsId,
         coverImage: records.coverImage,
+        storageLocation: storageLabelSql,
       })
       .from(purchases)
       .innerJoin(records, eq(records.id, purchases.recordId))
+      .leftJoin(storageLocations, eq(storageLocations.id, purchases.storageLocationId))
       .where(and(...preds))
       .orderBy(asc(records.artist), asc(records.title), asc(purchases.id));
 
@@ -232,6 +239,10 @@ export function parseInventoryFilters(
 
   const condition = first(sp.condition);
   if (condition && condition in CONDITION_BANDS) out.condition = condition as ConditionBand;
+
+  const location = first(sp.lagerort);
+  if (location === 'ohne') out.location = 'none';
+  else if (location && /^[1-9]\d{0,8}$/.test(location)) out.location = Number(location);
 
   const status = first(sp.status);
   if (status && (STATUS_VALUES as readonly string[]).includes(status)) {
@@ -330,7 +341,7 @@ export async function kiSearch(
     // Im KI-Modus ist der Freitext die SEMANTISCHE Query (bereits oben embedded) — NICHT
     // zusätzlich als harter ILIKE-Keyword-Vorfilter anwenden (sonst filtert ein Vibe-Query
     // wie "jazz vinyl" die exakt semantisch passenden Treffer per Substring wieder raus).
-    // Nur die Facetten (format/genre/condition/status) bleiben harte Vorfilter.
+    // Nur die Facetten (format/genre/condition/status/location) bleiben harte Vorfilter.
     const facetFilters = { ...args.filters, q: undefined };
     const preds = basePreds(ctx.tenantId, facetFilters);
     if (args.filters.status) preds.push(eq(purchases.status, args.filters.status));
@@ -353,6 +364,7 @@ export async function kiSearch(
         conditionCover: purchases.conditionCover,
         discogsId: records.discogsId,
         coverImage: records.coverImage,
+        storageLocation: storageLabelSql,
         score: sql<number>`1 - (${distance})`,
       })
       .from(purchases)
@@ -361,6 +373,7 @@ export async function kiSearch(
         recordEmbeddings,
         and(eq(recordEmbeddings.recordId, records.id), eq(recordEmbeddings.tenantId, ctx.tenantId)),
       )
+      .leftJoin(storageLocations, eq(storageLocations.id, purchases.storageLocationId))
       .where(and(...preds))
       .orderBy(distance)
       .limit(KI_SEARCH_LIMIT);

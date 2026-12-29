@@ -5,6 +5,7 @@
 import { requireSession } from '@/auth/session';
 import { getCurrentTenant } from '@/lib/tenant';
 import { getConnection } from '@/lib/discogs-connection';
+import { listStorageLocations } from '@/lib/storage-locations';
 import { ConnectPrompt } from './_components/ConnectPrompt';
 import { AnkaufFlow } from './_components/AnkaufFlow';
 
@@ -19,7 +20,7 @@ export default async function AnkaufPage({
   const tenant = await getCurrentTenant();
 
   const ctx = { tenantId: tenant.id, userId: user.id };
-  const conn = await getConnection(ctx);
+  const [conn, locations] = await Promise.all([getConnection(ctx), listStorageLocations(ctx)]);
 
   const sp = await searchParams;
   const showConnectedBanner = sp['connected'] === '1';
@@ -73,7 +74,7 @@ export default async function AnkaufPage({
       )}
 
       {/* Main content: connect prompt or the 1A Ankauf flow */}
-      {!conn ? <ConnectPrompt /> : <AnkaufFlow />}
+      {!conn ? <ConnectPrompt /> : <AnkaufFlow locations={locations} />}
     </div>
   );
 }

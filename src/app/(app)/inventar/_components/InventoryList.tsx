@@ -9,6 +9,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { ConditionPill } from '@/components/ui/ConditionPill';
 import { Checkbox } from '@/components/ui';
 import { SellModal } from './SellModal';
+import { AssignLocation } from './AssignLocation';
 import { LabelPrintModal } from './LabelPrintModal';
 import { ScoreBadge } from './ScoreBadge';
 import { reserve, cancelReservation } from '@/app/(app)/kasse/actions';
@@ -18,6 +19,7 @@ import type { LabelItem } from '@/lib/labels';
 
 export interface InventoryListProps {
   rows: (InventoryRow & { score?: number })[];
+  locations?: { id: number; label: string }[];
   total: number; // from inventoryAggregates.total (ignores status tab) → footer
 }
 
@@ -30,7 +32,7 @@ const HEAD_CELL: React.CSSProperties = {
   letterSpacing: '.05em',
 };
 
-export function InventoryList({ rows, total }: InventoryListProps) {
+export function InventoryList({ rows, total, locations = [] }: InventoryListProps) {
   const router = useRouter();
 
   // The row whose Einzel-Verkauf-Modal is open (null = none). copyId === purchases.id.
@@ -99,12 +101,13 @@ export function InventoryList({ rows, total }: InventoryListProps) {
         overflow: 'hidden',
       }}
     >
-      {/* Etiketten-Toolbar — visible whenever ≥1 row is selected for label printing */}
+      {/* Etiketten-Toolbar — label printing and storage location for the selected rows */}
       <div
         style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'flex-end',
+          flexWrap: 'wrap',
           gap: 12,
           padding: '10px 18px',
           borderBottom: '1px solid var(--border)',
@@ -114,6 +117,13 @@ export function InventoryList({ rows, total }: InventoryListProps) {
         <span style={{ fontSize: 12.5, color: 'var(--text-3)' }}>
           {selectedRows.length} ausgewählt
         </span>
+        {locations.length > 0 && (
+          <AssignLocation
+            locations={locations}
+            purchaseIds={selectedRows.map((row) => row.copyId)}
+            onAssigned={() => setSelectedIds(new Set())}
+          />
+        )}
         <button
           type="button"
           data-testid="label-print-open"
@@ -167,6 +177,9 @@ export function InventoryList({ rows, total }: InventoryListProps) {
                 )}
                 {row.format && (
                   <span style={{ fontSize: 12, color: 'var(--text-3)' }}>{row.format}</span>
+                )}
+                {row.storageLocation && (
+                  <span style={{ fontSize: 12, color: 'var(--text-2)' }}>{row.storageLocation}</span>
                 )}
                 <span
                   style={{
@@ -245,12 +258,12 @@ export function InventoryList({ rows, total }: InventoryListProps) {
                     opacity: row.status === 'verkauft' ? 0.62 : undefined,
                   }}
                 >
-                  {/* Auswahl für Etikettendruck */}
+                  {/* Auswahl */}
                   <td style={{ padding: '13px 0 13px 18px' }}>
                     <Checkbox
                       checked={selectedIds.has(row.copyId)}
                       onChange={(checked) => toggleSelected(row.copyId, checked)}
-                      ariaLabel={`„${row.title}" für Etikettendruck auswählen`}
+                      ariaLabel={`„${row.title}" auswählen`}
                     />
                   </td>
 
@@ -274,6 +287,12 @@ export function InventoryList({ rows, total }: InventoryListProps) {
                         {row.score != null && <ScoreBadge score={row.score} />}
                         <br />
                         <span style={{ color: 'var(--text-2)', fontSize: 13 }}>{row.artist}</span>
+                        {row.storageLocation && (
+                          <>
+                            <br />
+                            <span style={{ color: 'var(--text-3)', fontSize: 12.5 }}>{row.storageLocation}</span>
+                          </>
+                        )}
                       </span>
                     </div>
                   </td>

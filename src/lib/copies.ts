@@ -1,9 +1,10 @@
 import 'server-only';
 import { and, count, eq } from 'drizzle-orm';
 import { withTenant, type TenantCtx } from '@/db/tenant';
+import { isUnknownLocation } from '@/lib/pg-errors';
 import { purchases, records, transactionItems, wishlistMatches, type RecordStatus } from '@/db/schema';
 
-export type CopyEditReason = 'not_found' | 'sold_immutable' | 'referenced' | 'invalid_status';
+export type CopyEditReason = 'not_found' | 'sold_immutable' | 'referenced' | 'invalid_status' | 'invalid_location';
 
 /** Domain error for per-copy (purchase) mutations — the action layer maps `reason` to a German
  *  message. Keeps analytics/sale invariants intact (selling stays the POS's job, sold copies are
@@ -26,6 +27,7 @@ export interface UpdatePurchasePatch {
   conditionCover?: number | null; // 0–7
   status?: EditableStatus;
   notes?: string | null;
+  storageLocationId?: number | null;
 }
 
 /**
@@ -56,12 +58,18 @@ export async function updatePurchase(
     if ('conditionRecord' in patch) set.conditionRecord = patch.conditionRecord ?? null;
     if ('conditionCover' in patch) set.conditionCover = patch.conditionCover ?? null;
     if ('notes' in patch) set.notes = patch.notes ?? null;
+    if ('storageLocationId' in patch) set.storageLocationId = patch.storageLocationId ?? null;
     if (patch.status !== undefined) set.status = patch.status;
 
-    await tx
-      .update(purchases)
-      .set(set)
-      .where(and(eq(purchases.id, purchaseId), eq(purchases.tenantId, ctx.tenantId)));
+    try {
+      await tx
+        .update(purchases)
+        .set(set)
+        .where(and(eq(purchases.id, purchaseId), eq(purchases.tenantId, ctx.tenantId)));
+    } catch (err) {
+      if (isUnknownLocation(err)) throw new CopyEditError('invalid_location');
+      throw err;
+    }
 
     return { recordId: cur.recordId };
   });
@@ -109,7 +117,7 @@ export async function addCopy(
   });
 }
 
-/** Clone a copy back into stock — same EK/VK/conditions/notes, status reset to verfuegbar, sale
+/** Clone a copy back into stock — same EK/VK/conditions/notes/location, status reset to verfuegbar, sale
  *  fields cleared, listing reset. Returns the new copy id + its record id. */
 export async function duplicateCopy(
   ctx: TenantCtx,
@@ -124,6 +132,7 @@ export async function duplicateCopy(
         conditionRecord: purchases.conditionRecord,
         conditionCover: purchases.conditionCover,
         notes: purchases.notes,
+        storageLocationId: purchases.storageLocationId,
       })
       .from(purchases)
       .where(and(eq(purchases.id, purchaseId), eq(purchases.tenantId, ctx.tenantId)));
@@ -139,6 +148,7 @@ export async function duplicateCopy(
         conditionRecord: src.conditionRecord,
         conditionCover: src.conditionCover,
         notes: src.notes,
+        storageLocationId: src.storageLocationId,
         status: 'verfuegbar',
         discogsListingStatus: 'not_listed',
       })

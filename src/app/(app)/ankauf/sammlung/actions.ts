@@ -8,6 +8,7 @@ import { isValidOrigin } from '@/lib/csrf';
 import { createCollection } from '@/lib/collections';
 import { enqueueDiscogsListing, enqueueWishlistMatch, enqueueEmbeddingRefresh } from '@/lib/jobs';
 import { MONEY_STRING_RE } from '@/lib/money';
+import { isUnknownLocation } from '@/lib/pg-errors';
 import { getEntitlements, LimitExceededError } from '@/lib/gating';
 
 export type CreateCollectionResult =
@@ -50,6 +51,7 @@ const createCollectionSchema = z.object({
     .datetime()
     .optional()
     .transform((s) => (s ? new Date(s) : undefined)),
+  storageLocationId: z.number().int().positive().nullable().optional(),
   items: z.array(itemSchema).min(1),
 });
 
@@ -92,6 +94,9 @@ export async function createCollectionAction(input: unknown): Promise<CreateColl
   } catch (err) {
     if (err instanceof LimitExceededError) {
       return { ok: false, reason: 'validation', message: err.message };
+    }
+    if (isUnknownLocation(err)) {
+      return { ok: false, reason: 'validation', message: 'Dieser Lagerort existiert nicht mehr. Bitte Seite neu laden.' };
     }
     console.error('[sammlung] createCollection failed', err);
     return { ok: false, reason: 'error' };

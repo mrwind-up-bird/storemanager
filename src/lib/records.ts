@@ -1,16 +1,17 @@
 import 'server-only';
 import { and, asc, eq } from 'drizzle-orm';
 import { withTenant, type TenantCtx } from '@/db/tenant';
-import { records, purchases, type RecordStatus, type DiscogsListingStatus } from '@/db/schema';
+import { records, purchases, storageLocations, type RecordStatus, type DiscogsListingStatus } from '@/db/schema';
 import { recordHash } from '@/db/hash';
 import { toCents } from '@/lib/money';
+import { storageLabelSql } from '@/lib/storage-locations';
 
 /** Thrown when a metadata edit recomputes a `hash` that collides with another record of the
  *  tenant (unique(hash, tenantId)) — i.e. the edit would make this release a duplicate of an
  *  existing one. Surfaced to staff as a friendly validation message by the action layer. */
 export class RecordHashConflictError extends Error {
   constructor() {
-    super('Ein Release mit identischem Künstler/Titel/Land/Jahr/Label existiert bereits.');
+    super('Ein Release mit identischem Künstler/Titel/Land/Jahr/Label/Format existiert bereits.');
     this.name = 'RecordHashConflictError';
   }
 }
@@ -27,6 +28,8 @@ export interface RecordCopy {
   soldDate: Date | null;
   acquiredAt: Date | null; // createdAt — "Eingang"
   notes: string | null;
+  storageLocationId: number | null;
+  storageLocation: string | null;
   discogsListingStatus: DiscogsListingStatus;
 }
 
@@ -81,9 +84,12 @@ export async function getRecordDetail(ctx: TenantCtx, recordId: number): Promise
         soldDate: purchases.soldDate,
         acquiredAt: purchases.createdAt,
         notes: purchases.notes,
+        storageLocationId: purchases.storageLocationId,
+        storageLocation: storageLabelSql,
         discogsListingStatus: purchases.discogsListingStatus,
       })
       .from(purchases)
+      .leftJoin(storageLocations, eq(storageLocations.id, purchases.storageLocationId))
       .where(and(eq(purchases.recordId, recordId), eq(purchases.tenantId, ctx.tenantId)))
       .orderBy(asc(purchases.id));
 
@@ -98,6 +104,8 @@ export async function getRecordDetail(ctx: TenantCtx, recordId: number): Promise
       soldDate: r.soldDate,
       acquiredAt: r.acquiredAt,
       notes: r.notes,
+      storageLocationId: r.storageLocationId,
+      storageLocation: r.storageLocation,
       discogsListingStatus: r.discogsListingStatus,
     }));
 
@@ -186,7 +194,7 @@ function isUniqueViolation(err: unknown): boolean {
 
 /**
  * Full-replace of a record's editable metadata (Edit-Modal is authoritative). The dedup `hash`
- * is recomputed from the identity fields (artist/title/country/year/label) so the catalog stays
+ * is recomputed from the identity fields (artist/title/country/year/label/format) so the catalog stays
  * correctly deduplicated after a rename — a collision with an existing release surfaces as
  * RecordHashConflictError rather than a raw 23505.
  */
@@ -201,6 +209,7 @@ export async function updateRecord(
     country: patch.country,
     year: patch.releaseYear ?? undefined,
     label: patch.label,
+    format: patch.format,
   });
 
   await withTenant(ctx, async (tx) => {

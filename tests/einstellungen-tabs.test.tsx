@@ -7,14 +7,14 @@ import { SidebarNav } from '@/app/(app)/_components/SidebarNav';
 vi.mock('next/navigation', () => ({ usePathname: () => '/' }));
 
 describe('TabNav', () => {
-  it('rendert 4 Tabs mit ?tab=-Hrefs, aktiver Tab trägt aria-current', () => {
+  it('rendert alle Tabs mit ?tab=-Hrefs, aktiver Tab trägt aria-current', () => {
     render(<TabNav active="abo" />);
     const nav = screen.getByTestId('einstellungen-tabs');
     const links = nav.querySelectorAll('a');
-    expect(links).toHaveLength(4);
+    expect(links).toHaveLength(5);
     expect(links[0]!.getAttribute('href')).toBe('/einstellungen?tab=info');
-    expect(links[3]!.getAttribute('href')).toBe('/einstellungen?tab=abo');
-    expect(links[3]!.getAttribute('aria-current')).toBe('page');
+    expect(links[4]!.getAttribute('href')).toBe('/einstellungen?tab=abo');
+    expect(links[4]!.getAttribute('aria-current')).toBe('page');
     expect(links[0]!.getAttribute('aria-current')).toBeNull();
   });
 });

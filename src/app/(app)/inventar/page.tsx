@@ -9,6 +9,7 @@ import {
   kiSearch,
   type InventoryRow,
 } from '@/lib/inventory';
+import { listStorageLocations } from '@/lib/storage-locations';
 import { FilterBar } from './_components/FilterBar';
 import { StatusTabs } from './_components/StatusTabs';
 import { ViewToggle } from './_components/ViewToggle';
@@ -37,9 +38,10 @@ export default async function InventarPage({
 
   // inventoryAggregates läuft immer (Treffer/Wert + Facettenzähler bleiben korrekt, auch im KI-Modus)
   // — parallel zum Zeilen-Fetch statt sequenziell, sonst Latenz-Regression auf JEDEM Inventar-Load.
-  const [aggs, rowsResult] = await Promise.all([
+  const [aggs, rowsResult, locations] = await Promise.all([
     inventoryAggregates(ctx, filters),
     kiMode ? kiSearch(ctx, { query, filters }) : listInventory(ctx, filters),
+    listStorageLocations(ctx),
   ]);
   // listInventory() → { rows, nextCursor }; kiSearch() → { rows, unavailable? }.
   // Branch on kiMode (a plain boolean) — cleaner than sniffing the union.
@@ -66,9 +68,10 @@ export default async function InventarPage({
         maxWidth: 1200,
       }}
     >
-      {/* Filter card: search + barcode + format/genre/condition + treffer/wert + KI-Modus */}
+      {/* Filter card: search + barcode + format/genre/condition/location + treffer/wert + KI-Modus */}
       <FilterBar
         genreOptions={aggs.genreOptions}
+        locations={locations}
         resultCount={aggs.total}
         valueAvailable={aggs.valueAvailable}
         kiEnabled={ent.features.kiSuche}
@@ -85,6 +88,7 @@ export default async function InventarPage({
         total={aggs.total}
         kiUnavailable={kiUnavailable}
         initialCursor={initialCursor}
+        locations={user.role === 'kunde' ? [] : locations}
       />
     </div>
   );

@@ -16,6 +16,7 @@ import { useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { toCents, isValidMoneyString } from '@/lib/money';
 import { formatEuroCents } from '@/lib/format';
+import { Select } from '@/components/ui/Select';
 import { createCollectionAction } from '../sammlung/actions';
 import { AnkaufItemRow, type AnkaufRowValue } from './AnkaufItemRow';
 
@@ -60,7 +61,7 @@ function safeToCents(value: string): number {
   }
 }
 
-export function AnkaufFlow() {
+export function AnkaufFlow({ locations = [] }: { locations?: { id: number; label: string }[] }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextRowId = useRef(0);
@@ -71,6 +72,7 @@ export function AnkaufFlow() {
   const [sellerContact, setSellerContact] = useState('');
   const [note, setNote] = useState('');
   const [acquiredAt, setAcquiredAt] = useState('');
+  const [storageLocationId, setStorageLocationId] = useState('');
   const [sellerNameTouched, setSellerNameTouched] = useState(false);
   // CLIENT-ONLY confirmation toggle — a soft submit-gate, never persisted / transmitted.
   const [belegConfirmed, setBelegConfirmed] = useState(false);
@@ -141,6 +143,7 @@ export function AnkaufFlow() {
         sellerContact: sellerContact.trim() || undefined,
         note: note.trim() || undefined,
         acquiredAt: acquiredAt ? new Date(acquiredAt).toISOString() : undefined,
+        storageLocationId: storageLocationId ? Number(storageLocationId) : null,
         items,
         // NB: belegConfirmed intentionally NOT included — client-only gate.
       });
@@ -289,6 +292,19 @@ export function AnkaufFlow() {
                 style={{ ...fieldStyle, fontFamily: 'var(--font-mono)', fontSize: 14 }}
               />
             </label>
+            {locations.length > 0 && (
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <span style={fieldLabelStyle}>Einlagern in</span>
+                <Select
+                  value={storageLocationId}
+                  onChange={setStorageLocationId}
+                  options={[
+                    { value: '', label: 'Kein Lagerort' },
+                    ...locations.map((l) => ({ value: String(l.id), label: l.label })),
+                  ]}
+                />
+              </label>
+            )}
           </div>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 14 }}>
             <span style={fieldLabelStyle}>Notiz</span>

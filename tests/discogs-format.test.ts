@@ -11,6 +11,11 @@ describe('mapFormat', () => {
     expect(mapFormat(['CD'])).toBe('CD');
     expect(mapFormat('Cassette')).toBe('Kassette');
   });
+  it('lets the medium win over a size or length descriptor', () => {
+    expect(mapFormat(['CD', 'EP'])).toBe('CD');
+    expect(mapFormat(['Cassette', 'EP'])).toBe('Kassette');
+    expect(mapFormat(['Vinyl', 'EP'])).toBe('Vinyl');
+  });
   it('falls back / null', () => {
     expect(mapFormat(['Box Set'])).toBe('Box Set');
     expect(mapFormat(null)).toBeNull();
